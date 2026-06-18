@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            margin: 0;
+            background: #0f172a;
+            overflow: hidden;
+            font-family: 'Arial Black', 'Arial', sans-serif;
+            user-select: none;
+            cursor: default;
+        }
+        canvas {
+            display: block;
+        }
+        #ui {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: #fff;
+            font-size: 20px;
+            letter-spacing: 1px;
+            text-shadow: 2px 2px 0px #000, -1px -1px 0px #000;
+            pointer-events: none;
+            line-height: 1.5;
+            display: none;
+        }
+        
+        #healthBarContainer {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            height: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            display: none;
+            pointer-events: none;
+        }
+        #healthBar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to right, #22c55e, #4ade80);
+            transition: width 0.1s ease-out;
+        }
+
+        #feed {
+            position: absolute;
+            bottom: 25%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ffcc00;
+            font-size: 26px;
+            text-shadow: 2px 2px 4px #000;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.1s ease-out;
+            pointer-events: none;
+            text-align: center;
+        }
+        
+        #mainMenu {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 450px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 3px solid #22c55e;
+            border-radius: 12px;
+            padding: 25px;
+            color: white;
+            text-align: center;
+            box-shadow: 0px 10px 30px rgba(0,0,0,0.7);
+            z-index: 20;
+            cursor: default;
+        }
+        h1 {
+            color: #22c55e;
+            margin-top: 0;
+            font-size: 32px;
+            text-shadow: 2px 2px 0px #000;
+            margin-bottom: 15px;
+        }
+        .points-bank {
+            font-size: 22px;
+            color: #ffcc00;
+            margin-bottom: 20px;
+            text-shadow: 1px 1px 0px #000;
+        }
+        .upgrade-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.05);
+            margin: 8px 0;
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 4px solid #a855f7;
+        }
+        .upgrade-info {
+            text-align: left;
+            font-family: 'Arial', sans-serif;
+            font-size: 14px;
+        }
+        .upgrade-name {
+            font-family: 'Arial Black', sans-serif;
+            font-size: 16px;
+            color: #e2e8f0;
+        }
+        .upgrade-btn {
+            background: linear-gradient(to bottom, #a855f7, #7e22ce);
+            border: 1px solid #6b21a8;
+            color: white;
+            padding: 8px 14px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.1s;
+            min-width: 90px;
+        }
+        .upgrade-btn:hover:not(:disabled) {
+            background: linear-gradient(to bottom, #c084fc, #6b21a8);
+        }
+        .upgrade-btn:disabled {
+            background: #475569;
+            border-color: #334155;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+        .start-btn {
+            width: 100%;
+            margin-top: 20px;
+            padding: 15px;
+            font-size: 22px;
+            font-family: 'Arial Black', sans-serif;
+            color: white;
+            background: linear-gradient(to bottom, #22c55e, #15803d);
+            border: 2px solid #166534;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0px 4px 10px rgba(0,0,0,0.3);
+        }
+        .start-btn:hover {
+            background: linear-gradient(to bottom, #4ade80, #166534);
+        }
+    </style>
+
+  <title>war thunder Flugzeug modus</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn4+GPC90ZXh0Pjwvc3ZnPg==">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="war thunder Flugzeug modus">
+  <meta property="og:image" content="https://deploy.ohg.marwitz.dev/henryw/war-thunder-flugzeug-modus/og-image.png">
+  <meta property="og:image:width" content="780">
+  <meta property="og:image:height" content="1688">
+  <link rel="manifest" href="manifest.json">
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }</script>
+</head>
+<body>
+
+    <div id="ui">
+        WELLE: <span id="waveDisplay" style="color: #a855f7;">1</span><br>
+        PUNKTE: <span id="score" style="color: #ffcc00;">0</span><br>
+        GEGNER ÜBRIG: <span id="enemyCount" style="color: #38bdf8;">0</span>
+    </div>
+    
+    <div id="feed">FLUGZEUG ZERSTÖRT</div>
+    
+    <div id="healthBarContainer">
+        <div id="healthBar"></div>
+    </div>
+    
+    <div id="mainMenu">
+        <h1 id="menuTitle">NATURE IS WAR</h1>
+        <div class="points-bank">KONTO: <span id="bankedPoints">0</span> PTS</div>
+        
+        <div class="upgrade-row">
+            <div class="upgrade-info">
+                <div class="upgrade-name">Schussrate</div>
+                <div id="infoRate">Stufe: 1 (Standard)</div>
+            </div>
+            <button class="upgrade-btn" id="btnRate" onclick="buyUpgrade('rate')">500 PTS</button>
+        </div>
+
+        <div class="upgrade-row" style="border-left-color: #ffcc00;">
+            <div class="upgrade-info">
+                <div class="upgrade-name">Punkte-Booster</div>
+                <div id="infoPoints">Stufe: 1 (1x Punkte)</div>
+            </div>
+            <button class="upgrade-btn" id="btnPoints" onclick="buyUpgrade('points')">400 PTS</button>
+        </div>
+
+        <div class="upgrade-row" style="border-left-color: #ef4444;">
+            <div class="upgrade-info">
+                <div class="upgrade-name">Waffenschaden</div>
+                <div id="infoDamage">Stufe: 1 (1 Dmg)</div>
+            </div>
+            <button class="upgrade-btn" id="btnDamage" onclick="buyUpgrade('damage')">600 PTS</button>
+        </div>
+
+        <div class="upgrade-row" style="border-left-color: #10b981;">
+            <div class="upgrade-info">
+                <div class="upgrade-name">Maximale Gesundheit</div>
+                <div id="infoHealth">Stufe: 1 (25 HP)</div>
+            </div>
+            <button class="upgrade-btn" id="btnHealth" onclick="buyUpgrade('health')">450 PTS</button>
+        </div>
+
+        <button class="start-btn" id="startBtn">IN DIE SCHLACHT!</button>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let totalPointsAccount = 0; 
+        let score = 0;
+        let playerHp = 25; 
+        let gameOver = true; 
+        let hitmarkerTimer = 0;
+        let feedTimer = 0;
+
+        // Realistisches Grasfeld-Array
+        let grassBlades = [];
+
+        const upgrades = {
+            rate: { lvl: 1, max: 5, cost: [500, 1000, 2000, 4000, 0], val: [250, 180, 120, 80, 45] },
+            points: { lvl: 1, max: 5, cost: [400, 800, 1500, 3000, 0], val: [1, 1.5, 2, 2.5, 3] },
+            damage: { lvl: 1, max: 4, cost: [600, 1200, 2500, 0], val: [1, 2, 3, 5] },
+            health: { lvl: 1, max: 5, cost: [450, 900, 1800, 3500, 0], val: [25, 50, 75, 100, 125] }
+        };
+
+        let currentWave = 1;
+        let enemiesLeftToSpawn = 5;
+        let totalEnemiesInWave = 5;
+        let lastWaveClearTime = 0;
+        let waveActive = true;
+
+        let mouse = { x: canvas.width / 2, y: canvas.height / 2, isDown: false };
+
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+        window.addEventListener('mousedown', () => { if(!gameOver) mouse.isDown = true; });
+        window.addEventListener('mouseup', () => { mouse.isDown = false; });
+
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height * 0.7,
+            speed: 0.08,
+            lastShot: 0,
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                let roll = (mouse.x - this.x) * 0.003;
+                let pitch = (mouse.y - this.y) * 0.001;
+                ctx.rotate(roll);
+
+                let gradientHull = ctx.createLinearGradient(-15, 0, 15, 0);
+                gradientHull.addColorStop(0, "#2d3748");
+                gradientHull.addColorStop(0.5, "#4a5568");
+                gradientHull.addColorStop(1, "#1a202c");
+
+                ctx.fillStyle = "#718096";
+                ctx.fillRect(-70, -3 - (pitch * 10), 140, 8);
+                ctx.fillStyle = "#4a5568";
+                ctx.fillRect(-70, 1 - (pitch * 10), 140, 2);
+
+                ctx.fillStyle = "#ef4444";
+                ctx.beginPath(); ctx.arc(-55, 1 - (pitch * 10), 5, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(55, 1 - (pitch * 10), 5, 0, Math.PI*2); ctx.fill();
+
+                ctx.fillStyle = gradientHull;
+                ctx.beginPath(); ctx.ellipse(0, 0, 15, 15, 0, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = "#38bdf8";
+                ctx.beginPath(); ctx.arc(0, -7, 8, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = "#1a202c";
+                ctx.fillRect(-4, -30, 8, 22);
+                ctx.fillStyle = "#4a5568";
+                ctx.fillRect(-25, -14, 50, 5);
+
+                if (mouse.isDown && Date.now() - this.lastShot < 30) {
+                    ctx.fillStyle = "#ffaa00";
+                    ctx.beginPath(); ctx.arc(-45, 2, Math.random()*6+4, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(45, 2, Math.random()*6+4, 0, Math.PI*2); ctx.fill();
+                }
+                ctx.restore();
+            },
+
+            update() {
+                this.x += (mouse.x - this.x) * this.speed;
+                this.y += ((mouse.y + 70) - this.y) * this.speed;
+
+                if(this.x < 100) this.x = 100;
+                if(this.x > canvas.width - 100) this.x = canvas.width - 100;
+                if(this.y < 100) this.y = 100;
+                if(this.y > canvas.height - 100) this.y = canvas.height - 100;
+
+                if(Math.random() > 0.3) {
+                    particles.push({
+                        x: this.x + (Math.random() - 0.5)*10, y: this.y + 10,
+                        vx: (this.x - mouse.x) * -0.01 + (Math.random()-0.5), vy: 2 + Math.random()*2,
+                        size: Math.random()*4 + 2, alpha: 0.6, color: "rgba(226, 232, 240, 0.5)"
+                    });
+                }
+
+                let currentShootDelay = upgrades.rate.val[upgrades.rate.lvl - 1];
+
+                if (mouse.isDown && Date.now() - this.lastShot > currentShootDelay) {
+                    bullets.push({ 
+                        startX: this.x - 45, startY: this.y + 2, 
+                        targetX: mouse.x, targetY: mouse.y, 
+                        z: 0 
+                    });
+                    bullets.push({ 
+                        startX: this.x + 45, startY: this.y + 2, 
+                        targetX: mouse.x, targetY: mouse.y, 
+                        z: 0 
+                    });
+                    this.lastShot = Date.now();
+                }
+            }
+        };
+
+        let bullets = [];
+        let enemyBullets = []; 
+        let enemies = [];
+        let particles = [];
+        let clouds = [];
+        let trees = []; 
+
+        class Cloud {
+            constructor() {
+                this.targetX = Math.random() * canvas.width * 2 - canvas.width / 2;
+                this.targetY = Math.random() * (canvas.height * 0.25); 
+                this.z = 2000; // Weiter hinten spawnen
+                this.speed = 4; 
+                this.size = Math.random() * 90 + 70;
+            }
+            draw() {
+                let factor = 450 / (this.z + 1);
+                let screenX = canvas.width / 2 + (this.targetX - canvas.width / 2) * factor;
+                let screenY = (canvas.height * 0.45) / 2 + (this.targetY - (canvas.height * 0.45) / 2) * factor;
+                let currentSize = this.size * factor;
+                if(this.z > 0 && screenX > -currentSize && screenX < canvas.width + currentSize) {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - this.z/2000)})`;
+                    ctx.beginPath(); ctx.arc(screenX, screenY, currentSize, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+            update() { this.z -= this.speed; }
+        }
+
+        // FIX: Spawnt extrem weit hinten (Z = 2000), wodurch sie unmerklich klein aus dem Horizont gleiten
+        class Tree {
+            constructor() {
+                this.side = Math.random() > 0.5 ? 1 : -1;
+                // Verteilung weit außen für natürliche Waldkorridore
+                this.targetX = canvas.width / 2 + (this.side * (Math.random() * 600 + 200));
+                this.z = 2000; // Extrem weit hinten initialisiert!
+                this.speed = 7; 
+                this.scale = Math.random() * 0.4 + 0.6;
+                // Farbvariationen für echten Wald-Look
+                const forestGreens = ["#064e3b", "#14532d", "#166534", "#0f766e"];
+                this.color = forestGreens[Math.floor(Math.random() * forestGreens.length)];
+            }
+            draw() {
+                let horizonY = canvas.height * 0.45;
+                let factor = 450 / (this.z + 1);
+                
+                let screenX = canvas.width / 2 + (this.targetX - canvas.width / 2) * factor;
+                let screenY = horizonY + (canvas.height - horizonY) * (factor * 1.5);
+
+                let treeHeight = 65 * factor * this.scale;
+                let treeWidth = 40 * factor * this.scale;
+
+                // Nur zeichnen, wenn sichtbar und nicht komplett mikroskopisch hinterm Horizont
+                if(this.z > 10 && screenX > -treeWidth && screenX < canvas.width + treeWidth && screenY > horizonY && screenY < canvas.height + 100) {
+                    ctx.save();
+                    ctx.translate(screenX, screenY);
+
+                    // Stamm
+                    ctx.fillStyle = "#451a03"; 
+                    ctx.fillRect(-treeWidth * 0.12, -treeHeight * 0.25, treeWidth * 0.24, treeHeight * 0.25);
+
+                    // Krone (Tannenform)
+                    ctx.fillStyle = this.color; 
+                    ctx.beginPath();
+                    ctx.moveTo(0, -treeHeight);
+                    ctx.lineTo(-treeWidth * 0.5, -treeHeight * 0.2);
+                    ctx.lineTo(treeWidth * 0.5, -treeHeight * 0.2);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Ein kleiner Lichtschimmer
+                    ctx.fillStyle = "rgba(255,255,255,0.08)";
+                    ctx.beginPath();
+                    ctx.moveTo(0, -treeHeight);
+                    ctx.lineTo(0, -treeHeight * 0.2);
+                    ctx.lineTo(treeWidth * 0.4, -treeHeight * 0.2);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.restore();
+                }
+            }
+            update() {
+                this.z -= this.speed;
+            }
+        }
+
+        class Enemy {
+            constructor(isBoss = false) {
+                this.isBoss = isBoss;
+                this.targetX = Math.random() * (canvas.width - 500) + 250;
+                this.targetY = Math.random() * (canvas.height * 0.25) + 50;
+                this.x = canvas.width / 2;
+                this.y = canvas.height / 2;
+                this.z = 900; 
+                
+                this.speed = isBoss ? 2 : Math.random() * 2 + 4; 
+                this.baseSize = isBoss ? 110 : 38;
+
+                this.tier = Math.floor((currentWave - 1) / 5);
+
+                this.maxHp = isBoss ? (15 + this.tier * 5) : (1 + this.tier);
+                this.hp = this.maxHp;
+
+                this.bulletDamage = isBoss ? (10 + this.tier * 5) : (4 + this.tier * 2);
+                
+                this.spawnTime = Date.now();
+                this.lastShotTime = this.spawnTime + 400; 
+                this.hasFiredFirst = false;
+                this.shootInterval = 400; 
+
+                const wingColors = ["#475569", "#1e293b", "#312e81", "#581c87"]; 
+                const tipColors = ["#ef4444", "#f97316", "#eab308", "#ec4899"];  
+                
+                let colorIdx = Math.min(this.tier, wingColors.length - 1);
+                this.currentWingColorStart = wingColors[colorIdx];
+                this.currentTipColor = tipColors[colorIdx];
+            }
+
+            fireEnemyBullet() {
+                let coords = this.getScreenCoords();
+                enemyBullets.push({
+                    x: coords.x,
+                    y: coords.y,
+                    targetX: player.x + (Math.random() - 0.5) * 120, 
+                    targetY: player.y + (Math.random() - 0.5) * 60,
+                    progress: 0,
+                    speed: 0.015 + (currentWave * 0.001), 
+                    size: this.isBoss ? 12 : 6,
+                    damage: this.bulletDamage 
+                });
+            }
+
+            draw() {
+                let factor = 450 / (this.z + 1); 
+                let screenX = canvas.width / 2 + (this.targetX - canvas.width / 2) * factor;
+                let screenY = (canvas.height * 0.45) / 2 + (this.targetY - (canvas.height * 0.45) / 2) * factor;
+                let currentSize = this.baseSize * factor;
+
+                if (this.z > 0 && currentSize > 0.5) {
+                    ctx.save();
+                    ctx.translate(screenX, screenY);
+
+                    if (this.z < 800) {
+                        ctx.fillStyle = "rgba(0,0,0,0.5)";
+                        ctx.fillRect(-40, -currentSize - 20, 80, 8);
+                        ctx.fillStyle = "#ef4444";
+                        ctx.fillRect(-40, -currentSize - 20, 80 * (this.hp / this.maxHp), 8);
+                    }
+
+                    ctx.fillStyle = "rgba(0,0,0,0.15)";
+                    ctx.fillRect(-currentSize, currentSize, currentSize*2, currentSize/5);
+
+                    let wingGrad = ctx.createLinearGradient(0, -currentSize/15, 0, currentSize/7);
+                    if (this.isBoss) {
+                        wingGrad.addColorStop(0, "#991b1b"); wingGrad.addColorStop(1, "#450a0a");
+                    } else {
+                        wingGrad.addColorStop(0, this.currentWingColorStart); 
+                        wingGrad.addColorStop(1, "#0f172a");
+                    }
+                    
+                    ctx.fillStyle = wingGrad;
+                    ctx.fillRect(-currentSize, -currentSize/15, currentSize * 2, currentSize/7); 
+                    
+                    ctx.fillStyle = this.isBoss ? "#ef4444" : "#334155"; 
+                    ctx.beginPath(); ctx.arc(0, 0, currentSize/4, 0, Math.PI * 2); ctx.fill();
+
+                    ctx.fillStyle = this.isBoss ? "#ffffff" : this.currentTipColor;
+                    ctx.fillRect(-currentSize, -currentSize/15, currentSize/4, currentSize/7);
+                    ctx.fillRect(currentSize - currentSize/4, -currentSize/15, currentSize/4, currentSize/7);
+
+                    ctx.restore();
+                }
+            }
+
+            update() { 
+                this.z -= this.speed; 
+
+                if (this.z > 100) {
+                    let now = Date.now();
+                    
+                    if (!this.hasFiredFirst) {
+                        if (now - this.spawnTime >= 400) {
+                            this.fireEnemyBullet();
+                            this.lastShotTime = now;
+                            this.hasFiredFirst = true;
+                        }
+                    } else {
+                        if (now - this.lastShotTime >= this.shootInterval) {
+                            this.fireEnemyBullet();
+                            this.lastShotTime = now;
+                        }
+                    }
+                }
+            }
+
+            getScreenCoords() {
+                let factor = 450 / (this.z + 1);
+                return {
+                    x: canvas.width / 2 + (this.targetX - canvas.width / 2) * factor,
+                    y: (canvas.height * 0.45) / 2 + (this.targetY - (canvas.height * 0.45) / 2) * factor,
+                    size: (this.baseSize - 6) * factor
+                };
+            }
+        }
+
+        function createExplosion(x, y, multiplier = 1, colorStyle = false) {
+            for(let i=0; i < 20 * multiplier; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 10 * multiplier, vy: (Math.random() - 0.5) * 10 * multiplier,
+                    size: Math.random() * 6 * multiplier + 4, alpha: 1,
+                    color: colorStyle ? colorStyle : (Math.random() > 0.4 ? "#ef4444" : "#f59e0b")
+                });
+            }
+        }
+
+        function triggerKillfeed(text) {
+            const feed = document.getElementById("feed");
+            feed.innerText = text;
+            feed.style.opacity = "1";
+            feedTimer = 50; 
+        }
+
+        let lastEnemySpawn = 0;
+        function handleWaves() {
+            if (!waveActive) {
+                if (Date.now() - lastWaveClearTime > 3000) {
+                    currentWave++;
+                    document.getElementById("waveDisplay").innerText = currentWave;
+                    
+                    if (currentWave % 5 === 0) {
+                        enemiesLeftToSpawn = 1; 
+                        totalEnemiesInWave = 1;
+                        triggerKillfeed("⚠️ ACHTUNG: MEGA-BOSS IM ANFLUG!");
+                    } else {
+                        totalEnemiesInWave = 4 + currentWave * 2;
+                        enemiesLeftToSpawn = totalEnemiesInWave;
+                        
+                        if ((currentWave - 1) % 5 === 0) {
+                            triggerKillfeed("🚀 FEINDLICHE JÄGER UPGRADED!");
+                        } else {
+                            triggerKillfeed(`WELLE ${currentWave} STARTET`);
+                        }
+                    }
+                    waveActive = true;
+                }
+                return;
+            }
+
+            if (enemiesLeftToSpawn > 0 && Date.now() - lastEnemySpawn > (currentWave % 5 === 0 ? 0 : 1500 - (currentWave * 50))) {
+                if (currentWave % 5 === 0) {
+                    enemies.push(new Enemy(true)); 
+                } else {
+                    enemies.push(new Enemy(false)); 
+                }
+                enemiesLeftToSpawn--;
+                lastEnemySpawn = Date.now();
+            }
+
+            if (enemiesLeftToSpawn === 0 && enemies.length === 0) {
+                waveActive = false;
+                lastWaveClearTime = Date.now();
+                triggerKillfeed(`WELLE ${currentWave} ERFOLGREICH`);
+            }
+
+            document.getElementById("enemyCount").innerText = enemies.length + enemiesLeftToSpawn;
+        }
+
+        function updateHealthBar() {
+            const bar = document.getElementById("healthBar");
+            let maxHp = upgrades.health.val[upgrades.health.lvl - 1];
+            let percentage = (playerHp / maxHp) * 100;
+            
+            bar.style.width = percentage + "%";
+            if(percentage < 35) {
+                bar.style.background = "linear-gradient(to right, #ef4444, #f87171)";
+            } else {
+                bar.style.background = "linear-gradient(to right, #22c55e, #4ade80)";
+            }
+        }
+
+        function checkGameOver() {
+            if (playerHp <= 0) {
+                playerHp = 0; gameOver = true;
+                updateHealthBar();
+                
+                totalPointsAccount += score;
+                
+                document.getElementById("ui").style.display = "none";
+                document.getElementById("healthBarContainer").style.display = "none";
+                document.getElementById("mainMenu").style.display = "block";
+                document.getElementById("menuTitle").innerText = "GAME OVER";
+                document.getElementById("menuTitle").style.color = "#ff3333";
+                
+                updateMenuUI();
+                canvas.style.cursor = "default";
+            }
+        }
+
+        function updateMenuUI() {
+            document.getElementById("bankedPoints").innerText = totalPointsAccount;
+
+            let r = upgrades.rate;
+            if(r.lvl >= r.max) {
+                document.getElementById("infoRate").innerText = `Stufe: MAX (${r.val[r.lvl-1]}ms)`;
+                document.getElementById("btnRate").innerText = "MAX";
+                document.getElementById("btnRate").disabled = true;
+            } else {
+                document.getElementById("infoRate").innerText = `Stufe: ${r.lvl} (${r.val[r.lvl-1]}ms)`;
+                document.getElementById("btnRate").innerText = `${r.cost[r.lvl-1]} PTS`;
+                document.getElementById("btnRate").disabled = totalPointsAccount < r.cost[r.lvl-1];
+            }
+
+            let p = upgrades.points;
+            if(p.lvl >= p.max) {
+                document.getElementById("infoPoints").innerText = `Stufe: MAX (${p.val[p.lvl-1]}x Punkte)`;
+                document.getElementById("btnPoints").innerText = "MAX";
+                document.getElementById("btnPoints").disabled = true;
+            } else {
+                document.getElementById("infoPoints").innerText = `Stufe: ${p.lvl} (${p.val[p.lvl-1]}x Punkte)`;
+                document.getElementById("btnPoints").innerText = `${p.cost[p.lvl-1]} PTS`;
+                document.getElementById("btnPoints").disabled = totalPointsAccount < p.cost[p.lvl-1];
+            }
+
+            let d = upgrades.damage;
+            if(d.lvl >= d.max) {
+                document.getElementById("infoDamage").innerText = `Stufe: MAX (${d.val[d.lvl-1]} Dmg)`;
+                document.getElementById("btnDamage").innerText = "MAX";
+                document.getElementById("btnDamage").disabled = true;
+            } else {
+                document.getElementById("infoDamage").innerText = `Stufe: ${d.lvl} (${d.val[d.lvl-1]} Dmg)`;
+                document.getElementById("btnDamage").innerText = `${d.cost[d.lvl-1]} PTS`;
+                document.getElementById("btnDamage").disabled = totalPointsAccount < d.cost[d.lvl-1];
+            }
+
+            let h = upgrades.health;
+            if(h.lvl >= h.max) {
+                document.getElementById("infoHealth").innerText = `Stufe: MAX (${h.val[h.lvl-1]} HP)`;
+                document.getElementById("btnHealth").innerText = "MAX";
+                document.getElementById("btnHealth").disabled = true;
+            } else {
+                document.getElementById("infoHealth").innerText = `Stufe: ${h.lvl} (${h.val[h.lvl-1]} HP)`;
+                document.getElementById("btnHealth").innerText = `${h.cost[h.lvl-1]} PTS`;
+                document.getElementById("btnHealth").disabled = totalPointsAccount < h.cost[h.lvl-1];
+            }
+        }
+
+        function buyUpgrade(type) {
+            let up = upgrades[type];
+            let cost = up.cost[up.lvl - 1];
+            if (totalPointsAccount >= cost && up.lvl < up.max) {
+                totalPointsAccount -= cost;
+                up.lvl++;
+                updateMenuUI();
+            }
+        }
+
+        function startGame() {
+            let maxHp = upgrades.health.val[upgrades.health.lvl - 1];
+            score = 0; playerHp = maxHp; gameOver = false; currentWave = 1;
+            enemiesLeftToSpawn = 5; totalEnemiesInWave = 5; waveActive = true;
+            bullets = []; enemyBullets = []; enemies = []; particles = []; clouds = []; trees = [];
+            
+            // Realistische Wiesen-Partikel initialisieren
+            grassBlades = [];
+            for(let i=0; i<150; i++) {
+                grassBlades.push({
+                    x: Math.random() * canvas.width * 2.5 - canvas.width * 0.75,
+                    z: Math.random() * 2000, // Auch Gras startet weit hinten
+                    length: Math.random() * 10 + 6,
+                    color: Math.random() > 0.5 ? "#16a34a" : "#4ade80"
+                });
+            }
+            
+            document.getElementById("score").innerText = score;
+            updateHealthBar();
+            document.getElementById("waveDisplay").innerText = currentWave;
+            
+            document.getElementById("mainMenu").style.display = "none";
+            document.getElementById("ui").style.display = "block";
+            document.getElementById("healthBarContainer").style.display = "block";
+            canvas.style.cursor = "none";
+            
+            player.x = canvas.width / 2; player.y = canvas.height * 0.7;
+            gameLoop();
+        }
+
+        document.getElementById("startBtn").addEventListener("click", startGame);
+
+        // NEU: Extrem flache, prozedurale Graslandschaft mit weitem Horizont
+        function drawRealisticEnvironment() {
+            let horizonY = canvas.height * 0.45; 
+
+            // HIMMEL (Atmosphärischer Verlauf)
+            let skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+            skyGrad.addColorStop(0, "#0284c7"); 
+            skyGrad.addColorStop(0.7, "#38bdf8"); 
+            skyGrad.addColorStop(1, "#bae6fd"); 
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, horizonY);
+
+            // Horizontdunst
+            let fogGrad = ctx.createLinearGradient(0, horizonY - 15, 0, horizonY);
+            fogGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+            fogGrad.addColorStop(1, "rgba(255, 255, 255, 0.6)");
+            ctx.fillStyle = fogGrad;
+            ctx.fillRect(0, horizonY - 15, canvas.width, 15);
+
+            // ERDBODEN-BASIS (Weiches Wiesengrün)
+            let groundGrad = ctx.createLinearGradient(0, horizonY, 0, canvas.height);
+            groundGrad.addColorStop(0, "#14532d"); // Dunkles Grasgelände hinten
+            groundGrad.addColorStop(0.15, "#15803d"); 
+            groundGrad.addColorStop(1, "#22c55e"); // Saftig hell vorne
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, horizonY, canvas.width, canvas.height - horizonY);
+
+            // PROZEDURALES REALISTISCHES GRASFELD
+            let vanishingPointX = canvas.width / 2;
+
+            for (let i = 0; i < grassBlades.length; i++) {
+                let blade = grassBlades[i];
+                blade.z -= 7; // Geschwindigkeit des Feldes
+                if (blade.z <= 1) blade.z = 2000; // Reset weit hinter den Horizont
+
+                let factor = 450 / (blade.z + 1);
+                let pX = vanishingPointX + (blade.x - vanishingPointX) * factor;
+                let pY = horizonY + (canvas.height - horizonY) * factor;
+
+                let h = blade.length * factor * 1.5;
+
+                // Nur zeichnen, wenn sich das Gras auf dem sichtbaren Bildschirm befindet
+                if (pX > -20 && pX < canvas.width + 20 && pY > horizonY && pY < canvas.height) {
+                    ctx.strokeStyle = blade.color;
+                    ctx.lineWidth = Math.max(0.5, factor * 1.2);
+                    
+                    // Zeichne feine, leicht gebogene Grashalme für mehr Realismus
+                    ctx.beginPath();
+                    ctx.moveTo(pX, pY);
+                    ctx.quadraticCurveTo(pX + (factor * 3), pY - h * 0.5, pX + (factor * 2), pY - h);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function gameLoop() {
+            if (gameOver) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Rendere die neue Landschaft
+            drawRealisticEnvironment();
+
+            // Bäume rendern (Unsichtbares Spawnen bei Z = 2000)
+            if (Math.random() < 0.09 && trees.length < 35) trees.push(new Tree());
+            for (let i = trees.length - 1; i >= 0; i--) {
+                trees[i].update();
+                trees[i].draw();
+                if (trees[i].z <= 10) trees.splice(i, 1);
+            }
+
+            // Wolken rendern
+            if (Math.random() < 0.01 && clouds.length < 10) clouds.push(new Cloud());
+            for(let i = clouds.length-1; i >= 0; i--) {
+                clouds[i].update(); clouds[i].draw();
+                if(clouds[i].z <= 10) clouds.splice(i, 1);
+            }
+
+            player.update();
+            handleWaves();
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                e.update();
+                e.draw();
+
+                let coords = e.getScreenCoords();
+
+                if (e.z <= 10) {
+                    enemies.splice(i, 1);
+                    continue;
+                }
+
+                if (e.z < 40) {
+                    let distToPlayer = Math.hypot(coords.x - player.x, coords.y - player.y);
+                    if (distToPlayer < coords.size + 20) {
+                        createExplosion(coords.x, coords.y, e.isBoss ? 2.5 : 1);
+                        enemies.splice(i, 1);
+                        playerHp -= e.isBoss ? 50 : 25; 
+                        updateHealthBar();
+                        checkGameOver();
+                    }
+                }
+            }
+
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                let eb = enemyBullets[i];
+                eb.progress += eb.speed;
+
+                let curX = eb.x + (eb.targetX - eb.x) * eb.progress;
+                let curY = eb.y + (eb.targetY - eb.y) * eb.progress;
+                let curSize = eb.size * (0.3 + eb.progress * 2.5); 
+
+                ctx.fillStyle = "#ef4444";
+                ctx.shadowBlur = 10; ctx.shadowColor = "#ff0000";
+                ctx.beginPath(); ctx.arc(curX, curY, curSize, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+
+                if (eb.progress >= 1) {
+                    let distToPlayer = Math.hypot(curX - player.x, curY - player.y);
+                    
+                    if (distToPlayer < 65) { 
+                        playerHp -= eb.damage;
+                        updateHealthBar();
+                        createExplosion(player.x, player.y, 0.6, "#ef4444");
+                        checkGameOver();
+                    }
+                    enemyBullets.splice(i, 1);
+                }
+            }
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                let b = bullets[i];
+                b.z += 25; 
+
+                let t = b.z / 900; 
+                if(t > 1) t = 1;
+
+                let currentX = b.startX + (b.targetX - b.startX) * t;
+                let currentY = b.startY + (b.targetY - b.startY) * t;
+                let size = 6 * (1 - t * 0.7);
+
+                ctx.fillStyle = `rgba(255, 255, 150, ${1 - t*0.3})`;
+                ctx.shadowBlur = 8; ctx.shadowColor = "#eab308";
+                ctx.beginPath(); ctx.arc(currentX, currentY, size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0; 
+
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    let e = enemies[j];
+                    let eCoords = e.getScreenCoords();
+                    
+                    if (Math.abs(b.z - (900 - e.z)) < 65) { 
+                        let dist = Math.hypot(currentX - eCoords.x, currentY - eCoords.y);
+                        let distFromCenter = Math.abs(eCoords.x - canvas.width / 2);
+                        let edgeBonus = distFromCenter > canvas.width * 0.25 ? 1.8 : 1.3; 
+                        
+                        if (dist < eCoords.size * edgeBonus) {
+                            bullets.splice(i, 1); 
+                            hitmarkerTimer = 8; 
+                            
+                            e.hp -= upgrades.damage.val[upgrades.damage.lvl - 1]; 
+
+                            if (e.hp <= 0) {
+                                createExplosion(eCoords.x, eCoords.y, e.isBoss ? 3 : 1);
+                                
+                                let pointsMultiplier = upgrades.points.val[upgrades.points.lvl - 1];
+                                let baseReward = e.isBoss ? 1000 : (100 + e.tier * 50);
+                                let finalReward = Math.round(baseReward * pointsMultiplier);
+
+                                score += finalReward;
+                                document.getElementById("score").innerText = score;
+                                triggerKillfeed(e.isBoss ? `🏆 BOSS ELIMINIERT! (+${finalReward})` : `FLUGZEUG ZERSTÖRT (+${finalReward})`);
+                                enemies.splice(j, 1);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (b.z > 900 && bullets[i]) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            player.draw();
+
+            for(let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.02;
+                if(p.alpha <= 0) { particles.splice(i, 1); continue; }
+                ctx.save(); ctx.globalAlpha = p.alpha; ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill(); ctx.restore();
+            }
+
+            if(feedTimer > 0) {
+                feedTimer--;
+                if(feedTimer <= 0) document.getElementById("feed").style.opacity = "0";
+            }
+
+            ctx.save();
+            if (hitmarkerTimer > 0) {
+                ctx.strokeStyle = "#ff3333"; ctx.lineWidth = 3; hitmarkerTimer--;
+                ctx.beginPath();
+                ctx.moveTo(mouse.x - 10, mouse.y - 10); ctx.lineTo(mouse.x - 4, mouse.y - 4);
+                ctx.moveTo(mouse.x + 10, mouse.y - 10); ctx.lineTo(mouse.x + 4, mouse.y - 4);
+                ctx.moveTo(mouse.x - 10, mouse.y + 10); ctx.lineTo(mouse.x - 4, mouse.y + 4);
+                ctx.moveTo(mouse.x + 10, mouse.y + 10); ctx.lineTo(mouse.x + 4, mouse.y + 4);
+                ctx.stroke();
+            } else {
+                ctx.strokeStyle = "rgba(0, 255, 50, 0.8)"; ctx.lineWidth = 2;
+            }
+
+            ctx.beginPath();
+            ctx.arc(mouse.x, mouse.y, 18, 0, Math.PI * 2);
+            ctx.moveTo(mouse.x - 28, mouse.y); ctx.lineTo(mouse.x - 6, mouse.y);
+            ctx.moveTo(mouse.x + 6, mouse.y); ctx.lineTo(mouse.x + 28, mouse.y);
+            ctx.moveTo(mouse.x, mouse.y - 28); ctx.lineTo(mouse.x, mouse.y - 6);
+            ctx.moveTo(mouse.x, mouse.y + 6); ctx.lineTo(mouse.x, mouse.y + 28);
+            ctx.stroke();
+
+            ctx.fillStyle = hitmarkerTimer > 0 ? "#ff3333" : "rgba(0, 255, 50, 0.9)";
+            ctx.fillRect(mouse.x - 2, mouse.y - 2, 4, 4);
+            ctx.restore();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        updateMenuUI();
+    </script>
+</body>
+</html>

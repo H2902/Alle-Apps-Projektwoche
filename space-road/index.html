@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #050510;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            user-select: none;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 22px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            background: rgba(10, 10, 25, 0.85);
+            padding: 12px 30px;
+            border-radius: 30px;
+            border: 2px solid #00ffff;
+            pointer-events: none;
+            text-align: center;
+            min-width: 500px;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3), inset 0 0 10px rgba(0, 255, 255, 0.2);
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+        }
+        span {
+            text-shadow: 0 0 8px currentColor;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <title>Space road</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn5SlPC90ZXh0Pjwvc3ZnPg==">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Space road">
+  <meta property="og:image" content="https://deploy.ohg.marwitz.dev/henryw/space-road/og-image.png">
+  <meta property="og:image:width" content="780">
+  <meta property="og:image:height" content="1688">
+  <link rel="manifest" href="manifest.json">
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }</script>
+</head>
+<body>
+
+    <div id="ui">
+        <div>WELLE: <span id="waveDisplay" style="color: #ff00ff;">1</span></div>
+        <div>PUNKTE: <span id="score" style="color: #00ffaa;">0</span></div>
+        <div>KLONE: <span id="cloneCount" style="color: #00ffff;">0</span></div>
+        <div>LVL: <span id="weapon" style="color: #00ffcc;">1/30</span></div>
+    </div>
+
+<script>
+// --- 1. INITIALISIERUNG & SCENE SETUP ---
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0a1e, 0.035);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+const ambientLight = new THREE.AmbientLight(0x111133, 1.8);
+scene.add(ambientLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+dirLight.position.set(5, 20, 8);
+scene.add(dirLight);
+
+// --- 2. GAME-VARIABLEN ---
+let score = 0;
+let gameOver = false;
+const laneX = [-2, 2]; 
+let playerLane = 0; 
+
+let currentWeaponLevel = 0; 
+const maxLevels = 30;
+
+let elements = [];
+let projectiles = [];
+let particles = []; 
+let clones = []; 
+
+let currentWave = 1;
+let spawnsInCurrentWave = 0;
+const spawnsPerWave = 10; 
+let bossActive = false;
+
+let spawnTimer = 0;
+const normalSpawnInterval = 22; 
+let lastShotTime = 0;
+
+const scoreDisplay = document.getElementById("score");
+const weaponDisplay = document.getElementById("weapon");
+const cloneDisplay = document.getElementById("cloneCount");
+const waveDisplay = document.getElementById("waveDisplay");
+
+function getWeaponColor(level) {
+    const hue = (level * 12) % 360;
+    return new THREE.Color(`hsl(${hue}, 100%, 50%)`);
+}
+
+// --- 3. WELT-GEOMETRIE ---
+const starsGeo = new THREE.BufferGeometry();
+const starsCount = 400;
+const starPositions = new Float32Array(starsCount * 3);
+for(let i=0; i<starsCount*3; i+=3) {
+    starPositions[i] = (Math.random() - 0.5) * 100;
+    starPositions[i+1] = Math.random() * 30;
+    starPositions[i+2] = -Math.random() * 50 - 10;
+}
+starsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const starsMat = new THREE.PointsMaterial({color: 0xffffff, size: 0.15, transparent: true, opacity: 0.8});
+const starField = new THREE.Points(starsGeo, starsMat);
+scene.add(starField);
+
+const roadGeo = new THREE.BoxGeometry(6, 0.2, 40);
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x0b0b16, roughness: 0.5, metalness: 0.7 });
+const road = new THREE.Mesh(roadGeo, roadMat);
+road.position.set(0, -0.1, -15);
+scene.add(road);
+
+function createNeonLine(x) {
+    const lineGeo = new THREE.BoxGeometry(0.1, 0.25, 40);
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00ffff, emissiveIntensity: 0.6 });
+    const line = new THREE.Mesh(lineGeo, lineMat);
+    line.position.set(x, -0.08, -15);
+    scene.add(line);
+}
+createNeonLine(-3); createNeonLine(3); createNeonLine(0); 
+
+// --- 4. MODEL-GENERATOR ---
+const playerGroup = new THREE.Group();
+playerGroup.position.set(laneX[playerLane], 0.6, 2);
+scene.add(playerGroup);
+
+function generateShipGeometry(level, targetGroup) {
+    while(targetGroup.children.length > 0){ targetGroup.remove(targetGroup.children[0]); }
+
+    const color = getWeaponColor(level);
+    const intensity = 0.3 + (level * 0.04); 
+    const mat = new THREE.MeshStandardMaterial({ color: color, metalness: 0.7, roughness: 0.2, emissive: color, emissiveIntensity: intensity });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x333b4d, metalness: 0.8, roughness: 0.3 });
+
+    const visualClass = Math.floor(level / 5);
+    const mod = 1 + (level % 5) * 0.15; 
+
+    const coreGeo = new THREE.BoxGeometry(0.24 * mod, 0.24, 0.5);
+    const core = new THREE.Mesh(coreGeo, mat);
+    targetGroup.add(core);
+
+    if (visualClass === 0) {
+        const kieselGeo = new THREE.OctahedronGeometry(0.35 * mod);
+        const kiesel = new THREE.Mesh(kieselGeo, mat); targetGroup.add(kiesel);
+    } else if (visualClass === 1) {
+        const armGeo = new THREE.BoxGeometry(0.08, 0.08, 0.4 * mod);
+        const leftArm = new THREE.Mesh(armGeo, metalMat); leftArm.position.set(-0.22 * mod, 0, -0.1);
+        const rightArm = leftArm.clone(); rightArm.position.x = 0.22 * mod;
+        targetGroup.add(leftArm, rightArm);
+    } else if (visualClass === 2) {
+        const railGeo = new THREE.BoxGeometry(0.5 * mod, 0.15, 0.4);
+        const rail = new THREE.Mesh(railGeo, metalMat); rail.position.set(0, -0.02, -0.1);
+        const barrelGeo = new THREE.CylinderGeometry(0.05 * mod, 0.05 * mod, 0.6);
+        const barrel = new THREE.Mesh(barrelGeo, mat); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.1, -0.3);
+        targetGroup.add(rail, barrel);
+    } else if (visualClass === 3) { 
+        const shaftGeo = new THREE.BoxGeometry(0.12, 0.12, 0.7);
+        const shaft = new THREE.Mesh(shaftGeo, metalMat); shaft.position.z = -0.15;
+        const bowGeo = new THREE.BoxGeometry(0.8 * mod, 0.06, 0.08); 
+        const bow = new THREE.Mesh(bowGeo, mat); bow.position.set(0, 0.02, -0.35);
+        targetGroup.add(shaft, bow);
+    } else if (visualClass === 4) {
+        const packGeo = new THREE.BoxGeometry(0.5 * mod, 0.2, 0.3);
+        const pack = new THREE.Mesh(packGeo, metalMat);
+        for(let i = -1; i <= 1; i++) {
+            const podGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.4 * mod);
+            const pod = new THREE.Mesh(podGeo, mat); pod.rotation.x = Math.PI / 2; pod.position.set(i * 0.2 * mod, 0.03, -0.25);
+            targetGroup.add(pod);
+        }
+        targetGroup.add(pack);
+    } else { 
+        const centerGeo = new THREE.SphereGeometry(0.2, 16, 16);
+        const center = new THREE.Mesh(centerGeo, mat);
+        const ringGeo = new THREE.TorusGeometry(0.35 * mod, 0.04, 8, 24);
+        const ring = new THREE.Mesh(ringGeo, metalMat); ring.name = "spinningRing";
+        targetGroup.add(center, ring);
+    }
+
+    const thrusterCount = 1 + Math.floor(level / 10);
+    for(let t=0; t < thrusterCount; t++) {
+        const thrusterGeo = new THREE.ConeGeometry(0.1, 0.3, 4);
+        const thrusterMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+        const thruster = new THREE.Mesh(thrusterGeo, thrusterMat);
+        let xOffset = (t === 0) ? 0 : (t === 1 ? -0.15 : 0.15);
+        thruster.position.set(xOffset, 0, 0.3); thruster.rotation.x = -Math.PI / 2; thruster.name = "thruster" + t;
+        targetGroup.add(thruster);
+    }
+}
+
+generateShipGeometry(currentWeaponLevel, playerGroup);
+camera.position.set(0, 5, 8);
+camera.lookAt(0, 1, -4);
+
+function updateClones() {
+    clones.forEach(c => scene.remove(c.group));
+    clones = [];
+    let count = parseInt(cloneDisplay.innerText);
+    for (let i = 0; i < count; i++) {
+        const cGroup = new THREE.Group();
+        generateShipGeometry(currentWeaponLevel, cGroup);
+        scene.add(cGroup);
+        let side = (i % 2 === 0) ? -1 : 1;
+        let factor = Math.floor(i / 2) + 1;
+        let offsetX = side * (factor * 0.35); 
+        let offsetZ = factor * 0.5;           
+        clones.push({ group: cGroup, offsetX: offsetX, offsetZ: offsetZ });
+    }
+}
+
+// --- 5. UTILS & EFFEKTE ---
+function createHpSprite(hpText, color = '#ffffff', scaleFactor = 1.0) {
+    const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgba(5, 5, 15, 0.9)'; ctx.strokeStyle = color; ctx.lineWidth = 4;
+    ctx.fillRect(14, 12, 100, 32); ctx.strokeRect(14, 12, 100, 32);
+    ctx.fillStyle = color; ctx.font = 'bold 24px Courier New'; ctx.textAlign = 'center'; ctx.fillText(hpText, 64, 36);
+    const texture = new THREE.CanvasTexture(canvas);
+    const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+    const sprite = new THREE.Sprite(spriteMaterial); 
+    sprite.scale.set(1.2 * scaleFactor, 0.6 * scaleFactor, 1); 
+    return sprite;
+}
+
+function createExplosion(x, y, z, color, count = 15) {
+    const geom = new THREE.BufferGeometry(); const positions = []; const velocities = [];
+    for(let i=0; i<count; i++) {
+        positions.push(x, y, z);
+        velocities.push((Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3 + 0.1, (Math.random() - 0.5) * 0.3);
+    }
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({color: color, size: 0.25, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false});
+    const pSystem = new THREE.Points(geom, mat); scene.add(pSystem);
+    particles.push({ system: pSystem, v: velocities, age: 0 });
+}
+
+// --- 6. STEUERUNG & SHOOTING ---
+window.addEventListener("keydown", (e) => {
+    if (gameOver) return;
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") playerLane = 0;
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") playerLane = 1;
+});
+
+function fireProjectile(xPos, zPos) {
+    const projGeo = new THREE.SphereGeometry(0.14 + (currentWeaponLevel * 0.003), 8, 8); 
+    const pColor = getWeaponColor(currentWeaponLevel);
+    const projMat = new THREE.MeshStandardMaterial({ color: pColor, emissive: pColor, emissiveIntensity: 1.5 });
+    const proj = new THREE.Mesh(projGeo, projMat);
+    proj.position.set(xPos, 0.6, zPos - 0.5);
+    scene.add(proj);
+    projectiles.push({ mesh: proj, power: currentWeaponLevel + 1, color: pColor });
+}
+
+function handleShooting(currentTime) {
+    if (gameOver) return;
+    const dynamicInterval = Math.max(130, 250 - (currentWeaponLevel * 4));
+    if (currentTime - lastShotTime >= dynamicInterval) {
+        fireProjectile(playerGroup.position.x, playerGroup.position.z);
+        clones.forEach(c => { fireProjectile(c.group.position.x, c.group.position.z); });
+        lastShotTime = currentTime;
+    }
+}
+
+// --- 7. EXTREM PROGRESSIVES SPAWN SYSTEM ---
+function spawnBoss() {
+    bossActive = true;
+    const bossGeo = new THREE.DodecahedronGeometry(1.6, 1);
+    const bossMat = new THREE.MeshStandardMaterial({ 
+        color: 0x220033, emissive: 0xff00ff, emissiveIntensity: 0.8, metalness: 0.6, roughness: 0.2
+    });
+    const mesh = new THREE.Mesh(bossGeo, meshCard = bossMat);
+    mesh.position.set(0, 1.2, -35);
+    scene.add(mesh);
+
+    // Boss skaliert ebenfalls aggressiv mit den Wellen
+    let bossHp = Math.floor(100 * Math.pow(1.4, currentWave / 5));
+    let hpSprite = createHpSprite("BOSS: " + bossHp, '#ff00ff', 2.0);
+    hpSprite.position.set(0, 3.4, -35);
+    scene.add(hpSprite);
+
+    elements.push({ mesh: mesh, hpSprite: hpSprite, type: "boss", hp: bossHp, speed: 0.07 });
+}
+
+function spawnElement() {
+    if (bossActive) return; 
+
+    spawnsInCurrentWave++;
+    
+    if (spawnsInCurrentWave > spawnsPerWave) {
+        spawnsInCurrentWave = 0;
+        if (currentWave % 10 === 0) {
+            spawnBoss();
+            return;
+        } else {
+            currentWave++;
+            waveDisplay.innerText = currentWave;
+        }
+    }
+
+    let rand = Math.random();
+
+    // --- EXPONENTIELLES SCALING (Es wird extrem schnell schwerer!) ---
+    // Multiplikator wächst um 50% pro Welle
+    let scaleMultiplier = Math.pow(1.5, currentWave - 1);
+    let monsterHp = Math.max(1, Math.floor(1 * scaleMultiplier)); 
+    let wallHp = Math.max(2, Math.floor(3 * scaleMultiplier));
+    
+    // Maximale Geschwindigkeit deckeln, damit es spielbar bleibt
+    let currentSpeed = Math.min(0.35, 0.14 + (currentWave * 0.012));
+
+    // 1. TYP: UPGRADE (NUR HIER ENTSTEHEN NOCH WÄNDE!)
+    if (rand < 0.25) {
+        // Die Wand exakt vor dem Powerup
+        const wallGeo = new THREE.BoxGeometry(1.6, 1.4, 0.5);
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x331100, roughness: 0.4, metalness: 0.4, emissive: 0xff5500, emissiveIntensity: 0.2 }); 
+        const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+        wallMesh.position.set(laneX[1], 0.7, -30); 
+        scene.add(wallMesh);
+        
+        let hpSprite = createHpSprite(wallHp, '#ffaa00');
+        hpSprite.position.set(laneX[1], 1.8, -30); 
+        scene.add(hpSprite);
+        elements.push({ mesh: wallMesh, hpSprite: hpSprite, type: "wall", hp: wallHp, speed: currentSpeed });
+
+        // Das Upgrade knapp dahinter
+        const upgradeGeo = new THREE.OctahedronGeometry(0.35, 0);
+        const upgradeMat = new THREE.MeshStandardMaterial({ color: 0x00ff66, emissive: 0x00ff66, emissiveIntensity: 0.6, metalness: 0.8 });
+        const upMesh = new THREE.Mesh(upgradeGeo, upgradeMat);
+        upMesh.position.set(laneX[1], 0.7, -33); 
+        scene.add(upMesh);
+        elements.push({ mesh: upMesh, type: "upgrade", speed: currentSpeed });
+    } 
+    // 2. TYP: KLON-TOR (Selten)
+    else if (rand < 0.35) {
+        const gateGeo = new THREE.BoxGeometry(1.8, 1.4, 0.1);
+        const gateMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, transparent: true, opacity: 0.6, emissive: 0x00ffff, emissiveIntensity: 1.0 }); 
+        const mesh = new THREE.Mesh(gateGeo, gateMat);
+        mesh.position.set(laneX[1], 0.7, -30); scene.add(mesh);
+        
+        let hpSprite = createHpSprite("+1 KLON", '#00ffff');
+        hpSprite.position.set(laneX[1], 1.7, -30); scene.add(hpSprite);
+        elements.push({ mesh: mesh, hpSprite: hpSprite, type: "laser_gate", speed: currentSpeed });
+    } 
+    // 3. TYP: EXPONENTIELLE MONSTER (Linke Spur - Keine Wände hier!)
+    else {
+        const monsterGeo = new THREE.IcosahedronGeometry(0.45, 0);
+        const monsterMat = new THREE.MeshStandardMaterial({ color: 0x110000, emissive: 0xff0033, emissiveIntensity: 0.5 });
+        const mesh = new THREE.Mesh(monsterGeo, monsterMat);
+        mesh.position.set(laneX[0], 0.6, -30); scene.add(mesh);
+        
+        let hpSprite = createHpSprite(monsterHp, '#ff3366');
+        hpSprite.position.set(laneX[0], 1.5, -30); scene.add(hpSprite);
+        elements.push({ mesh: mesh, hpSprite: hpSprite, type: "monster", hp: monsterHp, speed: currentSpeed + Math.random() * 0.04 });
+    }
+}
+
+// --- 8. MAIN GAME LOOP ---
+function animate(timestamp) {
+    if (gameOver) return;
+    requestAnimationFrame(animate);
+
+    handleShooting(timestamp);
+
+    playerGroup.position.x = THREE.MathUtils.lerp(playerGroup.position.x, laneX[playerLane], 0.15);
+    playerGroup.rotation.z = (playerGroup.position.x - laneX[playerLane]) * 0.2; 
+    playerGroup.position.y = 0.6 + Math.sin(timestamp * 0.005) * 0.05; 
+    
+    playerGroup.children.forEach(c => {
+        if(c.name.startsWith("thruster")) c.scale.setScalar(1 + Math.sin(timestamp * 0.02) * 0.2);
+        if(c.name === "spinningRing") { c.rotation.y += 0.05; c.rotation.x += 0.02; }
+    });
+
+    clones.forEach(c => {
+        c.group.position.x = THREE.MathUtils.lerp(c.group.position.x, playerGroup.position.x + c.offsetX, 0.15);
+        c.group.position.y = playerGroup.position.y; c.group.position.z = playerGroup.position.z + c.offsetZ;
+        c.group.rotation.z = playerGroup.rotation.z;
+        c.group.children.forEach(child => {
+            if(child.name.startsWith("thruster")) child.scale.setScalar(1 + Math.sin(timestamp * 0.02) * 0.2);
+            if(child.name === "spinningRing") { child.rotation.y += 0.05; child.rotation.x += 0.02; }
+        });
+    });
+    
+    starField.position.z += 0.03;
+    if(starField.position.z > 20) starField.position.z = 0;
+
+    spawnTimer++;
+    if (spawnTimer > normalSpawnInterval) { spawnElement(); spawnTimer = 0; }
+
+    // Partikel
+    for(let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i]; p.age++;
+        let pos = p.system.geometry.attributes.position.array;
+        for(let j=0; j<pos.length; j+=3) {
+            pos[j] += p.v[j]; pos[j+1] += p.v[j+1]; pos[j+2] += p.v[j+2]; p.v[j+1] -= 0.005; 
+        }
+        p.system.geometry.attributes.position.needsUpdate = true;
+        p.system.material.opacity = 1.0 - (p.age / 30);
+        if(p.age > 30) { scene.remove(p.system); particles.splice(i, 1); }
+    }
+
+    // Projektile
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        let p = projectiles[i]; p.mesh.position.z -= 0.7;
+        if (p.mesh.position.z < -35) { scene.remove(p.mesh); projectiles.splice(i, 1); }
+    }
+
+    // Elemente & Kollisionen
+    for (let i = elements.length - 1; i >= 0; i--) {
+        let el = elements[i];
+        el.mesh.position.z += el.speed;
+        
+        if (el.type === "monster" || el.type === "upgrade" || el.type === "boss") {
+            el.mesh.rotation.y += 0.02; el.mesh.rotation.x += 0.01;
+        }
+
+        if (el.type === "monster" || el.type === "wall" || el.type === "laser_gate" || el.type === "boss") {
+            el.hpSprite.position.z = el.mesh.position.z;
+            if(el.type === "boss") {
+                el.hpSprite.position.y = 3.4 + Math.sin(timestamp * 0.01) * 0.1;
+            }
+
+            for (let j = projectiles.length - 1; j >= 0; j--) {
+                let p = projectiles[j];
+                let distX = Math.abs(el.mesh.position.x - p.mesh.position.x);
+                let distZ = Math.abs(el.mesh.position.z - p.mesh.position.z);
+                
+                let hitWidth = (el.type === "boss") ? 2.5 : 1.0;
+
+                if ((el.type === "monster" || el.type === "wall" || el.type === "boss") && distX < hitWidth && distZ < 1.0) {
+                    el.hp -= p.power;
+                    createExplosion(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color);
+                    scene.remove(p.mesh); projectiles.splice(j, 1);
+                    scene.remove(el.hpSprite);
+                    
+                    if (el.hp > 0) {
+                        let col = el.type === "monster" ? '#ff3366' : (el.type === "boss" ? '#ff00ff' : '#ffaa00');
+                        let label = el.type === "boss" ? "BOSS: " + el.hp : el.hp;
+                        el.hpSprite = createHpSprite(label, col, el.type === "boss" ? 2.0 : 1.0);
+                        el.hpSprite.position.set(el.mesh.position.x, el.type === "boss" ? 3.4 : (el.type === "wall" ? 1.8 : 1.5), el.mesh.position.z);
+                        scene.add(el.hpSprite);
+                    }
+                    break;
+                }
+            }
+
+            if ((el.type === "monster" || el.type === "wall" || el.type === "boss") && el.hp <= 0) {
+                if(el.type === "boss") {
+                    score += 200; bossActive = false; currentWave++; waveDisplay.innerText = currentWave;
+                    createExplosion(el.mesh.position.x, el.mesh.position.y, el.mesh.position.z, 0xff00ff, 60);
+                } else {
+                    score += el.type === "monster" ? 10 : 5;
+                    createExplosion(el.mesh.position.x, el.mesh.position.y, el.mesh.position.z, el.type === "monster" ? 0xff0033 : 0xffaa00);
+                }
+                scoreDisplay.innerText = score;
+                scene.remove(el.mesh); scene.remove(el.hpSprite); elements.splice(i, 1); continue;
+            }
+
+            if (el.mesh.position.z > 3.5) {
+                let distX = Math.abs(playerGroup.position.x - el.mesh.position.x);
+                if (el.type === "boss" || (el.type === "wall" && distX < 1.1) || el.type === "monster") {
+                    let currentClones = parseInt(cloneDisplay.innerText);
+                    if (currentClones > 0 && el.type !== "boss") {
+                        currentClones--; cloneDisplay.innerText = currentClones;
+                        updateClones();
+                        createExplosion(el.mesh.position.x, el.mesh.position.y, el.mesh.position.z, 0xff5500);
+                        scene.remove(el.mesh); scene.remove(el.hpSprite); elements.splice(i, 1); continue;
+                    } else {
+                        gameOver = true;
+                        alert(el.type === "boss" ? "VOM BOSS DETONIERT!\nPunkte: " + score : "CRASH!\nPunkte: " + score);
+                        location.reload(); return;
+                    }
+                }
+            }
+
+            if (el.type === "laser_gate") {
+                let distX = Math.abs(playerGroup.position.x - el.mesh.position.x);
+                let distZ = Math.abs(playerGroup.position.z - el.mesh.position.z);
+                if (distX < 1.2 && distZ < 0.8) {
+                    let currentClones = parseInt(cloneDisplay.innerText);
+                    currentClones++; cloneDisplay.innerText = currentClones;
+                    updateClones();
+                    createExplosion(el.mesh.position.x, el.mesh.position.y, el.mesh.position.z, 0x00ffff);
+                    scene.remove(el.mesh); scene.remove(el.hpSprite); elements.splice(i, 1); continue;
+                }
+            }
+
+            if (el.mesh.position.z > 5) {
+                scene.remove(el.mesh); scene.remove(el.hpSprite); elements.splice(i, 1); continue;
+            }
+        }
+
+        if (el.type === "upgrade") {
+            let distToPlayer = playerGroup.position.distanceTo(el.mesh.position);
+            if (distToPlayer < 0.9) {
+                createExplosion(el.mesh.position.x, el.mesh.position.y, el.mesh.position.z, 0x00ff66);
+                if (currentWeaponLevel < maxLevels - 1) {
+                    currentWeaponLevel++;
+                    generateShipGeometry(currentWeaponLevel, playerGroup);
+                    updateClones();
+                    weaponDisplay.innerText = (currentWeaponLevel + 1) + "/30";
+                    weaponDisplay.style.color = "#" + getWeaponColor(currentWeaponLevel).getHexString();
+                } else {
+                    score += 100;
+                }
+                scoreDisplay.innerText = score;
+                scene.remove(el.mesh); elements.splice(i, 1); continue;
+            }
+            if (el.mesh.position.z > 5) { scene.remove(el.mesh); elements.splice(i, 1); }
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

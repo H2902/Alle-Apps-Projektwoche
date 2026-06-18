@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #111;
+            font-family: sans-serif;
+            color: white;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 24px;
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 2px solid #555;
+            pointer-events: none;
+            text-align: center;
+            min-width: 300px;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <title>road shooter</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn4+GPC90ZXh0Pjwvc3ZnPg==">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="road shooter">
+  <meta property="og:image" content="https://deploy.ohg.marwitz.dev/henryw/road-shooter/og-image.png">
+  <meta property="og:image:width" content="780">
+  <meta property="og:image:height" content="1688">
+  <link rel="manifest" href="manifest.json">
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }</script>
+</head>
+<body>
+
+    <div id="ui">Punkte: <span id="score">0</span> | Waffe: <span id="weapon" style="color: #888888;">Stein</span></div>
+
+<script>
+// --- 1. INITIALISIERUNG ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Licht
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(0, 20, 10);
+scene.add(dirLight);
+
+// --- 2. SPIEL-VARIABLEN ---
+let score = 0;
+let gameOver = false;
+const laneX = [-2, 2]; 
+let playerLane = 0; 
+
+const weapons = ["Stein", "Schleuder", "Eisenkugel", "Armbrust-Bolzen", "Feuerball", "Laserstrahl"];
+const weaponColors = [0x888888, 0xaa6633, 0xcccccc, 0xff9900, 0xff3300, 0x00ffff];
+let currentWeaponLevel = 0;
+
+let elements = [];
+let projectiles = [];
+let spawnTimer = 0;
+
+const scoreDisplay = document.getElementById("score");
+const weaponDisplay = document.getElementById("weapon");
+
+// --- 3. WELT & SPIELER ---
+const roadGeo = new THREE.BoxGeometry(6, 0.2, 30);
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x252538 });
+const road = new THREE.Mesh(roadGeo, roadMat);
+road.position.set(0, -0.1, -10);
+scene.add(road);
+
+const lineGeo = new THREE.BoxGeometry(0.1, 0.22, 30);
+const lineMat = new THREE.MeshBasicMaterial({ color: 0x444466 });
+const line = new THREE.Mesh(lineGeo, lineMat);
+line.position.set(0, -0.09, -10);
+scene.add(line);
+
+const playerGeo = new THREE.BoxGeometry(1, 1, 1);
+const playerMat = new THREE.MeshStandardMaterial({ color: weaponColors[0] });
+const player = new THREE.Mesh(playerGeo, playerMat);
+player.position.set(laneX[playerLane], 0.5, 2);
+scene.add(player);
+
+camera.position.set(0, 4, 7);
+camera.lookAt(0, 1, -5);
+
+// --- 4. FUNKTION FÜR HP ANZEIGE ---
+function createHpSprite(hpText, color = '#ffffff') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(14, 12, 100, 32);
+    ctx.fillStyle = color;
+    ctx.font = 'bold 24px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText("HP: " + hpText, 64, 36);
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+    const sprite = new THREE.Sprite(spriteMaterial);
+    
+    sprite.scale.set(1.5, 0.75, 1); 
+    return sprite;
+}
+
+// --- 5. STEUERUNG & DAUERSCHUSS ---
+window.addEventListener("keydown", (e) => {
+    if (gameOver) return;
+    if (e.key === "ArrowLeft") playerLane = 0;
+    if (e.key === "ArrowRight") playerLane = 1;
+});
+
+// Schießt jetzt AUTOMATISCH auf der Spur, auf der der Spieler steht
+setInterval(() => {
+    if (!gameOver) {
+        const projGeo = new THREE.SphereGeometry(0.15, 8, 8);
+        const projMat = new THREE.MeshBasicMaterial({ color: weaponColors[currentWeaponLevel] });
+        const proj = new THREE.Mesh(projGeo, projMat);
+        
+        proj.position.set(player.position.x, 0.5, player.position.z - 0.6);
+        scene.add(proj);
+        
+        projectiles.push({
+            mesh: proj,
+            lane: playerLane, // Merkt sich die aktuelle Abschuss-Spur
+            power: currentWeaponLevel + 1
+        });
+    }
+}, 450);
+
+// --- 6. SPAWN SYSTEM ---
+function spawnElement() {
+    let laneChance = Math.random();
+    
+    if (laneChance < 0.60) {
+        // Monster erstellen (Links) - JETZT DEUTLICH SCHWÄCHER
+        const monsterGeo = new THREE.SphereGeometry(0.4, 16, 16);
+        const monsterMat = new THREE.MeshStandardMaterial({ color: 0xff3333 });
+        const mesh = new THREE.Mesh(monsterGeo, monsterMat);
+        mesh.position.set(laneX[0], 0.5, -25);
+        scene.add(mesh);
+        
+        // Formel angepasst: Monster starten schwach (HP 1) und skalieren langsamer
+        let startingHp = 1 + Math.floor(score / 80); 
+        let hpSprite = createHpSprite(startingHp, '#ff5555');
+        hpSprite.position.set(laneX[0], 1.3, -25); 
+        scene.add(hpSprite);
+        
+        elements.push({
+            mesh: mesh,
+            hpSprite: hpSprite,
+            type: "monster",
+            hp: startingHp,
+            speed: 0.1 + Math.random() * 0.05
+        });
+    } else if (laneChance < 0.85) {
+        // NEU: Wand erstellen (Rechts)
+        const wallGeo = new THREE.BoxGeometry(1.6, 1.2, 0.4);
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 }); // Holz-Braun
+        const mesh = new THREE.Mesh(wallGeo, wallMat);
+        mesh.position.set(laneX[1], 0.6, -25);
+        scene.add(mesh);
+        
+        let wallHp = 3 + Math.floor(score / 50); // Wände brauchen ein paar Schüsse
+        let hpSprite = createHpSprite(wallHp, '#ffcc00');
+        hpSprite.position.set(laneX[1], 1.5, -25);
+        scene.add(hpSprite);
+        
+        elements.push({
+            mesh: mesh,
+            hpSprite: hpSprite,
+            type: "wall",
+            hp: wallHp,
+            speed: 0.08
+        });
+    } else {
+        // Upgrade erstellen (Rechts)
+        const upgradeGeo = new THREE.ConeGeometry(0.3, 0.6, 4);
+        const upgradeMat = new THREE.MeshStandardMaterial({ color: 0x00ff66, roughness: 0.2 });
+        const mesh = new THREE.Mesh(upgradeGeo, upgradeMat);
+        mesh.position.set(laneX[1], 0.5, -25);
+        mesh.rotation.x = Math.PI;
+        scene.add(mesh);
+        
+        elements.push({
+            mesh: mesh,
+            type: "upgrade",
+            speed: 0.12
+        });
+    }
+}
+
+// --- 7. GAME LOOP ---
+function animate() {
+    if (gameOver) return;
+    requestAnimationFrame(animate);
+
+    // Spieler gleitet sanft zur Spur
+    player.position.x = THREE.MathUtils.lerp(player.position.x, laneX[playerLane], 0.2);
+
+    spawnTimer++;
+    if (spawnTimer > 45) {
+        spawnElement();
+        spawnTimer = 0;
+    }
+
+    // Projektile bewegen
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        let p = projectiles[i];
+        p.mesh.position.z -= 0.4;
+
+        if (p.mesh.position.z < -26) {
+            scene.remove(p.mesh);
+            projectiles.splice(i, 1);
+        }
+    }
+
+    // Elemente bewegen und prüfen
+    for (let i = elements.length - 1; i >= 0; i--) {
+        let el = elements[i];
+        el.mesh.position.z += el.speed;
+
+        // Synchronisiere HP Schilder für Monster und Wände
+        if (el.type === "monster" || el.type === "wall") {
+            el.hpSprite.position.z = el.mesh.position.z;
+
+            // Trefferprüfung durch Projektile auf der GLEICHEN Spur
+            for (let j = projectiles.length - 1; j >= 0; j--) {
+                let p = projectiles[j];
+                let sameLane = (el.type === "monster" && p.lane === 0) || (el.type === "wall" && p.lane === 1);
+                
+                if (sameLane && Math.abs(el.mesh.position.z - p.mesh.position.z) < 0.6) {
+                    el.hp -= p.power;
+                    scene.remove(p.mesh);
+                    projectiles.splice(j, 1);
+                    
+                    scene.remove(el.hpSprite);
+                    if (el.hp > 0) {
+                        let color = el.type === "monster" ? '#ff5555' : '#ffcc00';
+                        let yOffset = el.type === "monster" ? 1.3 : 1.5;
+                        el.hpSprite = createHpSprite(el.hp, color);
+                        el.hpSprite.position.set(el.mesh.position.x, yOffset, el.mesh.position.z);
+                        scene.add(el.hpSprite);
+                    }
+                    break;
+                }
+            }
+
+            // Wenn zerstört
+            if (el.hp <= 0) {
+                score += el.type === "monster" ? 10 : 5; // Weniger Punkte für Wände
+                scoreDisplay.innerText = score;
+                scene.remove(el.mesh);
+                scene.remove(el.hpSprite);
+                elements.splice(i, 1);
+                continue;
+            }
+
+            // Kollision / Vorbeiflug prüfen
+            if (el.type === "monster" && el.mesh.position.z > 3.5) {
+                gameOver = true;
+                alert("Game Over! Ein Monster ist durchgebrochen.\nPunkte: " + score);
+                location.reload();
+            }
+
+            // NEU: Wand blockiert den Spieler
+            if (el.type === "wall" && playerLane === 1 && Math.abs(player.position.z - el.mesh.position.z) < 0.8) {
+                // Zwinge den Spieler zurück auf die linke Spur, wenn er gegen die Wand kracht!
+                playerLane = 0; 
+            }
+
+            if (el.mesh.position.z > 4) {
+                scene.remove(el.mesh);
+                scene.remove(el.hpSprite);
+                elements.splice(i, 1);
+                continue;
+            }
+        }
+
+        // Upgrade sammeln
+        if (el.type === "upgrade") {
+            el.mesh.rotation.y += 0.05;
+            let distToPlayer = player.position.distanceTo(el.mesh.position);
+            
+            if (distToPlayer < 0.8) {
+                if (currentWeaponLevel < weapons.length - 1) {
+                    currentWeaponLevel++;
+                    weaponDisplay.innerText = weapons[currentWeaponLevel];
+                    weaponDisplay.style.color = "#" + weaponColors[currentWeaponLevel].toString(16);
+                    playerMat.color.setHex(weaponColors[currentWeaponLevel]);
+                } else {
+                    score += 50;
+                    scoreDisplay.innerText = score;
+                }
+                scene.remove(el.mesh);
+                elements.splice(i, 1);
+                continue;
+            }
+
+            if (el.mesh.position.z > 4) {
+                scene.remove(el.mesh);
+                elements.splice(i, 1);
+            }
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
